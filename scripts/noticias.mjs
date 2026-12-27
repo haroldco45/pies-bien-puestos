@@ -5,6 +5,7 @@ const QUERIES = ['corrupción Colombia', 'Contraloría hallazgos fiscales', 'Pro
   'veeduría ciudadana contrato Colombia', 'detrimento patrimonial Colombia', 'contratación pública irregularidades Colombia', 'Secretaría de Transparencia Colombia', 'corrupción Antioquia', 'corrupción Bajo Cauca'];
 const norm = s => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const has = (t, l) => l.some(w => t.includes(w));
+const hasPalabra = (t, l) => l.some(w => new RegExp('\\b' + w + '\\b').test(t));
 const TEMA = {
   prevencion: ['transparencia por colombia', 'veeduria', 'veedor', 'lucha contra la corrupcion', 'lucha anticorrupcion', 'anticorrupcion', 'secretaria de transparencia', 'integridad publica', 'pedagogia', 'denunciar corrupcion', 'percepcion de la corrupcion'],
   sancion: ['sancion', 'destitu', 'inhabilit', 'inhabilidad', 'condena', 'imputa', 'imputacion', 'pliego de cargos', 'carcel', 'capturad', 'captura', 'fallo', 'suspend', 'acusa'],
@@ -13,12 +14,12 @@ const TEMA = {
 };
 const NUCLEO = ['corrup', 'contraloria', 'procuraduria', 'peculado', 'cohecho', 'concusion', 'soborno', 'sobrecosto', 'prevaricato', 'trafico de influencias', 'enriquecimiento ilicito', 'detrimento', 'responsabilidad fiscal', 'veedur', 'secretaria de transparencia', 'transparencia por colombia', 'celebracion de contratos', 'contrato'];
 const COLOMBIA = ['colombia', 'contraloria', 'procuraduria', 'fiscalia', 'antioquia', 'bogota', 'medellin', 'cali', 'barranquilla', 'cartagena', 'caucasia', 'cordoba', 'monteria', 'sucre', 'sincelejo', 'santander', 'bucaramanga', 'cucuta', 'guajira', 'choco', 'tolima', 'huila', 'narino', 'cauca', 'cesar', 'magdalena', 'bolivar', 'atlantico', 'boyaca', 'cundinamarca', 'caldas', 'risaralda', 'quindio', 'meta', 'casanare', 'arauca', 'putumayo', 'caqueta', 'ungrd', 'invias', 'icbf', 'sena', 'secop'];
-const FUERA = ['mexico', 'argentina', 'espana', 'psoe', 'peru', 'peruan', 'chile', 'ecuador', 'venezuela', 'cuba', 'nicaragua', 'brasil', 'guatemala', 'honduras', 'el salvador', 'panama', 'bolivia', 'boliviano', 'costa rica', 'paraguay', 'uruguay', 'republica dominicana', 'dominicana', 'puerto rico', 'ucrania', 'israel', 'estados unidos', 'futbol', 'horoscopo', 'loteria', 'farandula', 'feminicid', 'abuso sexual', 'violacion', 'homicid', 'asesin'];
-const FUENTES_FUERA = ['facebook', 'youtube', 'tiktok', 'instagram', 'x.com', '.mx', '.ar', '.pe', '.cl', '.ec', '.do', '.es', 'gob.pe'];
+const FUERA = ['mexico', 'chihuahua', 'morena', 'mdp', 'serbi', 'yaracuy', 'argentina', 'espana', 'psoe', 'peru', 'peruan', 'chile', 'ecuador', 'venezuela', 'cuba', 'nicaragua', 'brasil', 'guatemala', 'honduras', 'el salvador', 'panama', 'bolivia', 'boliviano', 'costa rica', 'paraguay', 'uruguay', 'republica dominicana', 'dominicana', 'puerto rico', 'ucrania', 'israel', 'estados unidos', 'futbol', 'horoscopo', 'loteria', 'farandula', 'feminicid', 'abuso sexual', 'violacion', 'homicid', 'asesin'];
+const FUENTES_FUERA = ['facebook', 'youtube', 'tiktok', 'instagram', 'x.com', '.mx', '.ar', '.pe', '.cl', '.ec', '.do', '.es', '.com.ve', 'gob.pe', 'al dia yaracuy', 'yaracuy', 'vivavoz'];
 export function clasificar(titulo, fuente) {
   const t = norm(titulo), f = norm(fuente);
   if (has(t, FUERA) || FUENTES_FUERA.some(x => x[0] === '.' ? f.endsWith(x) : f.includes(x))) return null;
-  if (!has(t, NUCLEO) || !(has(t, COLOMBIA) || f.endsWith('.co') || f.includes('colombia'))) return null;
+  if (!has(t, NUCLEO) || !(hasPalabra(t, COLOMBIA) || f.endsWith('.co') || f.includes('colombia'))) return null;
   for (const c of ['prevencion', 'sancion', 'control', 'casos']) if (has(t, TEMA[c])) return c;
   return null;
 }
@@ -42,5 +43,13 @@ for (const q of QUERIES) {
   } catch (e) { console.error('fallo', q, e.message); }
 }
 out.sort((a, b) => new Date(b.fecha) - new Date(a.fecha));
+// Variedad: máximo 4 noticias por la misma persona o caso (nombre propio repetido)
+const cuenta = {}, INST = /Contralor|Procuradur|Fiscal|General|Naci|Colombia|Transparencia|Alcald|Gobern/;
+const variadas = out.filter(n => {
+  const nombres = [...new Set(n.titulo.match(/\p{Lu}[\p{Ll}]+ \p{Lu}[\p{Ll}]+/gu) || [])].filter(x => !INST.test(x));
+  if (nombres.some(x => (cuenta[x] || 0) >= 4)) return false;
+  nombres.forEach(x => cuenta[x] = (cuenta[x] || 0) + 1); return true;
+});
+out.length = 0; out.push(...variadas);
 console.log('noticias:', out.length); out.slice(0, 60).forEach(n => console.log(n.cat, '|', n.titulo, '|', n.fuente));
 if (out.length) { fs.mkdirSync('data', { recursive: true }); fs.writeFileSync('data/noticias.json', JSON.stringify({ actualizado: new Date().toISOString(), items: out.slice(0, 60) }, null, 1)); }
